@@ -1,0 +1,39 @@
+services:
+  # PostgreSQL Database with Persistent Storage
+  db:
+    image: postgres:16-alpine
+    container_name: wendcal-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-wendcal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wendcal_secret_password}
+      POSTGRES_DB: ${POSTGRES_DB:-wendcal}
+    volumes:
+      - wendcal_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wendcal} -d ${POSTGRES_DB:-wendcal}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  # WendCal Web Application (Frontend + Backend API)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wendcal-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-wendcal}:${POSTGRES_PASSWORD:-wendcal_secret_password}@db:5432/${POSTGRES_DB:-wendcal}
+    ports:
+      - "${PORT:-3000}:3000"
+
+volumes:
+  wendcal_db_data:
+    driver: local
