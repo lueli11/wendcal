@@ -7,7 +7,7 @@ import {
   Clock,
   Users,
 } from 'lucide-react';
-import type { Availability, AvailabilityStatus, Profile, Weekend, WeekendDay } from '../types';
+import type { Availability, AvailabilityStatus, Profile, Weekend } from '../types';
 import { WeekendCard } from './WeekendCard';
 import { getUpcomingWeekends } from '../utils/calendar';
 
@@ -15,9 +15,8 @@ interface WeekendFeedViewProps {
   allAvailabilitiesMap: Map<string, Availability>;
   myProfile: Profile | null;
   otherProfile: Profile | null;
-  onSetStatus: (dateStr: string, status: AvailabilityStatus) => void;
+  onSetStatus: (dateStr: string, status: AvailabilityStatus, note?: string) => void;
   onSetWeekendStatus: (satDateStr: string, sunDateStr: string, status: AvailabilityStatus) => void;
-  onOpenNoteModal: (day: WeekendDay) => void;
 }
 
 export const WeekendFeedView: React.FC<WeekendFeedViewProps> = ({
@@ -26,7 +25,6 @@ export const WeekendFeedView: React.FC<WeekendFeedViewProps> = ({
   otherProfile,
   onSetStatus,
   onSetWeekendStatus,
-  onOpenNoteModal,
 }) => {
   const [filter, setFilter] = useState<'all' | 'matches' | 'my_free' | 'open'>('all');
   const [monthsAhead, setMonthsAhead] = useState<number>(5);
@@ -230,7 +228,6 @@ export const WeekendFeedView: React.FC<WeekendFeedViewProps> = ({
                   otherProfile={otherProfile}
                   onSetStatus={onSetStatus}
                   onSetWeekendStatus={onSetWeekendStatus}
-                  onOpenNoteModal={onOpenNoteModal}
                 />
               ))}
             </div>

@@ -103,7 +103,6 @@ export const App: React.FC = () => {
                 otherProfile={otherProfile}
                 onSetStatus={setStatus}
                 onSetWeekendStatus={setWeekendStatus}
-                onOpenNoteModal={setSelectedNoteDay}
               />
             )}
 

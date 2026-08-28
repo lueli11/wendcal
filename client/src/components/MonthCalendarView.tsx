@@ -33,9 +33,26 @@ interface MonthCalendarViewProps {
   allAvailabilitiesMap: Map<string, Availability>;
   myProfile: Profile | null;
   otherProfile: Profile | null;
-  onSetStatus: (dateStr: string, status: AvailabilityStatus) => void;
+  onSetStatus: (dateStr: string, status: AvailabilityStatus, note?: string) => void;
   onOpenNoteModal: (day: WeekendDay) => void;
 }
+
+const MAYBE_PRESETS = [
+  'Erst ab 17:00',
+  'Bis 14:00',
+  'Unter Vorbehalt',
+  'Noch unsicher',
+  'Wetterabhängig',
+];
+
+const BUSY_PRESETS = [
+  'Familienfeier',
+  'Geburtstag',
+  'Wandern / Ausflug',
+  'Arbeit / Dienst',
+  'Urlaub',
+  'Bereits verplant',
+];
 
 export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
   allAvailabilitiesMap,
@@ -46,6 +63,8 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
 }) => {
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
   const [selectedDay, setSelectedDay] = useState<WeekendDay | null>(null);
+  const [activeQuickCommentStatus, setActiveQuickCommentStatus] = useState<AvailabilityStatus | null>(null);
+  const [quickCommentInput, setQuickCommentInput] = useState<string>('');
 
   const myName = myProfile?.name || 'Ich';
   const otherName = otherProfile?.name || 'Partner/in';
@@ -105,6 +124,31 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
   }, [currentMonth, allAvailabilitiesMap, myProfile, otherProfile]);
 
   const weekDayHeaders = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+  const handleSelectDay = (day: WeekendDay) => {
+    setSelectedDay(day);
+    setActiveQuickCommentStatus(null);
+    setQuickCommentInput(day.myAvailability?.note || '');
+  };
+
+  const handleStatusSelectInModal = (status: AvailabilityStatus) => {
+    if (!selectedDay) return;
+    if (status === 'available' || status === 'none') {
+      onSetStatus(selectedDay.dateStr, status);
+      setSelectedDay(null);
+    } else {
+      // For maybe or busy, reveal quick reason chips directly in modal
+      setActiveQuickCommentStatus(status);
+      onSetStatus(selectedDay.dateStr, status);
+    }
+  };
+
+  const handleApplyReason = (reason: string) => {
+    if (!selectedDay || !activeQuickCommentStatus) return;
+    const finalNote = quickCommentInput ? `${quickCommentInput}, ${reason}` : reason;
+    setQuickCommentInput(finalNote);
+    onSetStatus(selectedDay.dateStr, activeQuickCommentStatus, finalNote);
+  };
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 pb-24 sm:pb-12">
@@ -179,7 +223,7 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
             return (
               <button
                 key={dateStr}
-                onClick={() => setSelectedDay(dayObj)}
+                onClick={() => handleSelectDay(dayObj)}
                 className={`min-h-[64px] sm:min-h-[82px] p-1.5 sm:p-2 rounded-2xl border text-left flex flex-col justify-between transition-all relative ${
                   isCurrentMonth ? '' : 'opacity-40'
                 } ${
@@ -203,13 +247,11 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
 
                 {/* 2-Person Visual Indicators */}
                 <div className="flex items-center justify-between w-full pt-1">
-                  {/* My indicator */}
                   <div className="flex items-center gap-1">
                     <span className={`w-2 h-2 rounded-full ${myStatusInfo.dot}`} title={`${myName}: ${myStatusInfo.label}`} />
                     <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">{myName.slice(0, 1)}</span>
                   </div>
 
-                  {/* Partner indicator */}
                   <div className="flex items-center gap-1">
                     <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">{otherName.slice(0, 1)}</span>
                     <span className={`w-2 h-2 rounded-full ${otherStatusInfo.dot}`} title={`${otherName}: ${otherStatusInfo.label}`} />
@@ -253,41 +295,70 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
           </div>
 
           <label className="block text-xs font-bold text-zinc-800 dark:text-zinc-200 mb-2">
-            Status für {myName} setzen:
+            Status für {myName} wählen:
           </label>
 
           <div className="grid grid-cols-3 gap-2 mb-3">
             <button
-              onClick={() => {
-                onSetStatus(selectedDay.dateStr, 'available');
-                setSelectedDay(null);
-              }}
+              onClick={() => handleStatusSelectInModal('available')}
               className="py-2.5 px-3 rounded-xl bg-emerald-600 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/30 hover:bg-emerald-700 transition"
             >
               <Check className="w-4 h-4" />
               Frei / Zeit
             </button>
             <button
-              onClick={() => {
-                onSetStatus(selectedDay.dateStr, 'maybe');
-                setSelectedDay(null);
-              }}
+              onClick={() => handleStatusSelectInModal('maybe')}
               className="py-2.5 px-3 rounded-xl bg-amber-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/30 hover:bg-amber-600 transition"
             >
               <HelpCircle className="w-4 h-4" />
               Vielleicht
             </button>
             <button
-              onClick={() => {
-                onSetStatus(selectedDay.dateStr, 'busy');
-                setSelectedDay(null);
-              }}
+              onClick={() => handleStatusSelectInModal('busy')}
               className="py-2.5 px-3 rounded-xl bg-rose-600 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-rose-600/30 hover:bg-rose-700 transition"
             >
               <X className="w-4 h-4" />
               Keine Zeit
             </button>
           </div>
+
+          {/* If Vielleicht or Keine Zeit was tapped, show reason chips right here */}
+          {activeQuickCommentStatus && (
+            <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2 mb-3 animate-in fade-in">
+              <span className="text-[11px] font-bold text-zinc-500 block">
+                Grund / Kommentar hinzufügen ({activeQuickCommentStatus === 'busy' ? 'Keine Zeit' : 'Vielleicht'}):
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {(activeQuickCommentStatus === 'busy' ? BUSY_PRESETS : MAYBE_PRESETS).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => handleApplyReason(p)}
+                    className="text-[11px] px-2 py-0.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-amber-100 dark:hover:bg-amber-950 hover:text-amber-800 dark:hover:text-amber-300 transition"
+                  >
+                    + {p}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  value={quickCommentInput}
+                  onChange={(e) => setQuickCommentInput(e.target.value)}
+                  placeholder="Eigener Grund (z.B. ab 18h)..."
+                  className="flex-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+                />
+                <button
+                  onClick={() => {
+                    onSetStatus(selectedDay.dateStr, activeQuickCommentStatus, quickCommentInput.trim());
+                    setSelectedDay(null);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600 transition shadow-sm"
+                >
+                  Speichern
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-2 border-t border-zinc-100 dark:border-zinc-800 text-xs">
             <button

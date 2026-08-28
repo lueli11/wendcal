@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Check,
   HelpCircle,
@@ -9,6 +9,7 @@ import {
   Sparkles,
   Users,
   Clock,
+  Send,
 } from 'lucide-react';
 import type { AvailabilityStatus, Profile, Weekend, WeekendDay } from '../types';
 import { getStatusDetails } from '../utils/calendar';
@@ -17,10 +18,26 @@ interface WeekendCardProps {
   weekend: Weekend;
   myProfile: Profile | null;
   otherProfile: Profile | null;
-  onSetStatus: (dateStr: string, status: AvailabilityStatus) => void;
+  onSetStatus: (dateStr: string, status: AvailabilityStatus, note?: string) => void;
   onSetWeekendStatus: (satDateStr: string, sunDateStr: string, status: AvailabilityStatus) => void;
-  onOpenNoteModal: (day: WeekendDay) => void;
 }
+
+const MAYBE_PRESETS = [
+  'Erst ab 17:00 Uhr',
+  'Bis 14:00 Uhr',
+  'Unter Vorbehalt',
+  'Noch unsicher',
+  'Wetterabhängig',
+];
+
+const BUSY_PRESETS = [
+  'Familienfeier',
+  'Geburtstag',
+  'Wandern / Ausflug',
+  'Arbeit / Dienst',
+  'Urlaub',
+  'Bereits verplant',
+];
 
 export const WeekendCard: React.FC<WeekendCardProps> = ({
   weekend,
@@ -28,27 +45,60 @@ export const WeekendCard: React.FC<WeekendCardProps> = ({
   otherProfile,
   onSetStatus,
   onSetWeekendStatus,
-  onOpenNoteModal,
 }) => {
   const { saturday, sunday, label, relativeLabel, weekendMatchStatus } = weekend;
 
   const myName = myProfile?.name || 'Ich';
   const otherName = otherProfile?.name || 'Partner/in';
 
+  // Track which day has the quick comment bar open
+  const [inlineCommentDate, setInlineCommentDate] = useState<string | null>(null);
+  const [commentInput, setCommentInput] = useState<string>('');
+
   const isBothWholeWeekendFree = weekendMatchStatus === 'both_available';
+
+  const handleStatusClick = (day: WeekendDay, targetStatus: AvailabilityStatus) => {
+    const currentStatus = day.myAvailability?.status || 'none';
+    const newStatus = currentStatus === targetStatus ? 'none' : targetStatus;
+
+    onSetStatus(day.dateStr, newStatus);
+
+    // If switching to maybe or busy, automatically open inline comment drawer
+    if (newStatus === 'maybe' || newStatus === 'busy') {
+      setInlineCommentDate(day.dateStr);
+      setCommentInput(day.myAvailability?.note || '');
+    } else if (newStatus === 'none') {
+      if (inlineCommentDate === day.dateStr) {
+        setInlineCommentDate(null);
+      }
+    }
+  };
+
+  const handleSaveComment = (dateStr: string, currentStatus: AvailabilityStatus) => {
+    onSetStatus(dateStr, currentStatus === 'none' ? 'maybe' : currentStatus, commentInput.trim());
+    setInlineCommentDate(null);
+  };
+
+  const handlePresetTagClick = (dateStr: string, currentStatus: AvailabilityStatus, tag: string) => {
+    const finalNote = commentInput ? `${commentInput}, ${tag}` : tag;
+    setCommentInput(finalNote);
+    onSetStatus(dateStr, currentStatus === 'none' ? 'maybe' : currentStatus, finalNote);
+  };
 
   const renderDayColumn = (day: WeekendDay) => {
     const myStatus = day.myAvailability?.status || 'none';
     const otherStatus = day.otherAvailability?.status || 'none';
-
     const otherStatusInfo = getStatusDetails(otherStatus);
 
     const myNote = day.myAvailability?.note;
     const otherNote = day.otherAvailability?.note;
 
+    const isCommentOpen = inlineCommentDate === day.dateStr;
+    const presets = myStatus === 'busy' ? BUSY_PRESETS : MAYBE_PRESETS;
+
     return (
       <div
-        className={`flex-1 p-3.5 sm:p-4 rounded-2xl border transition-all ${
+        className={`flex-1 p-3.5 sm:p-4 rounded-3xl border transition-all ${
           day.matchStatus === 'both_available'
             ? 'bg-emerald-500/10 dark:bg-emerald-500/15 border-emerald-500/40 shadow-sm'
             : day.matchStatus === 'partial_match'
@@ -74,7 +124,7 @@ export const WeekendCard: React.FC<WeekendCardProps> = ({
 
           {/* Match Status Tag */}
           {day.matchStatus === 'both_available' ? (
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white flex items-center gap-1 shadow-sm">
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white flex items-center gap-1 shadow-sm">
               <Sparkles className="w-3 h-3" /> Beide frei!
             </span>
           ) : day.matchStatus === 'partial_match' ? (
@@ -84,11 +134,11 @@ export const WeekendCard: React.FC<WeekendCardProps> = ({
           ) : null}
         </div>
 
-        {/* Partner Status Display */}
-        <div className="mb-3 p-2 rounded-xl bg-zinc-100 dark:bg-zinc-950/80 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between text-xs">
+        {/* Partner Status Box */}
+        <div className="mb-3 p-2 rounded-2xl bg-zinc-100 dark:bg-zinc-950/80 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between text-xs">
           <div className="flex items-center gap-1.5 truncate">
             <Users className="w-3.5 h-3.5 text-zinc-400 flex-shrink-0" />
-            <span className="font-medium text-zinc-700 dark:text-zinc-300 truncate">
+            <span className="font-semibold text-zinc-700 dark:text-zinc-300 truncate">
               {otherName}:
             </span>
           </div>
@@ -98,8 +148,8 @@ export const WeekendCard: React.FC<WeekendCardProps> = ({
               {otherStatusInfo.emoji} {otherStatus === 'none' ? 'Noch offen' : otherStatusInfo.shortLabel}
             </span>
             {otherNote && (
-              <span className="text-[10px] text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-950 px-1 py-0.5 rounded truncate max-w-[80px]" title={otherNote}>
-                {otherNote}
+              <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300 bg-amber-100/90 dark:bg-amber-950 px-1.5 py-0.5 rounded-md border border-amber-300 dark:border-amber-800 truncate max-w-[120px]" title={otherNote}>
+                💬 {otherNote}
               </span>
             )}
           </div>
@@ -108,12 +158,19 @@ export const WeekendCard: React.FC<WeekendCardProps> = ({
         {/* My Status Controls Header */}
         <div className="flex items-center justify-between mb-1.5">
           <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
-            Mein Status ({myName}):
+            Status für {myName}:
           </span>
 
           <button
-            onClick={() => onOpenNoteModal(day)}
-            title={myNote ? `Notiz: ${myNote}` : 'Notiz hinzufügen'}
+            onClick={() => {
+              if (isCommentOpen) {
+                setInlineCommentDate(null);
+              } else {
+                setInlineCommentDate(day.dateStr);
+                setCommentInput(myNote || '');
+              }
+            }}
+            title={myNote ? `Kommentar: ${myNote}` : 'Kommentar hinzufügen'}
             className={`p-1 rounded-lg text-xs flex items-center gap-1 transition ${
               myNote
                 ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 font-medium'
@@ -123,21 +180,21 @@ export const WeekendCard: React.FC<WeekendCardProps> = ({
             {myNote ? (
               <>
                 <StickyNote className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                <span className="max-w-[80px] truncate text-[10px]">{myNote}</span>
+                <span className="max-w-[100px] truncate text-[11px] font-medium">{myNote}</span>
               </>
             ) : (
-              <span className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-600">
-                <MessageSquarePlus className="w-3 h-3" /> Notiz
+              <span className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300">
+                <MessageSquarePlus className="w-3 h-3" /> + Grund / Notiz
               </span>
             )}
           </button>
         </div>
 
         {/* 1-Tap Status Selector Buttons */}
-        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mb-2">
           {/* Frei */}
           <button
-            onClick={() => onSetStatus(day.dateStr, myStatus === 'available' ? 'none' : 'available')}
+            onClick={() => handleStatusClick(day, 'available')}
             className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
               myStatus === 'available'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 scale-[1.02]'
@@ -150,7 +207,7 @@ export const WeekendCard: React.FC<WeekendCardProps> = ({
 
           {/* Vielleicht */}
           <button
-            onClick={() => onSetStatus(day.dateStr, myStatus === 'maybe' ? 'none' : 'maybe')}
+            onClick={() => handleStatusClick(day, 'maybe')}
             className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
               myStatus === 'maybe'
                 ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30 scale-[1.02]'
@@ -163,7 +220,7 @@ export const WeekendCard: React.FC<WeekendCardProps> = ({
 
           {/* Keine Zeit */}
           <button
-            onClick={() => onSetStatus(day.dateStr, myStatus === 'busy' ? 'none' : 'busy')}
+            onClick={() => handleStatusClick(day, 'busy')}
             className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
               myStatus === 'busy'
                 ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30 scale-[1.02]'
@@ -174,6 +231,60 @@ export const WeekendCard: React.FC<WeekendCardProps> = ({
             <span>Keine Zeit</span>
           </button>
         </div>
+
+        {/* Inline Quick Comment / Reason Bar (opens on Vielleicht, Keine Zeit or clicking + Grund) */}
+        {isCommentOpen && (
+          <div className="mt-2.5 p-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-500">
+              <span>Grund / Kommentar ({myName}):</span>
+              <button
+                onClick={() => setInlineCommentDate(null)}
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Quick Chips */}
+            <div className="flex flex-wrap gap-1">
+              {presets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => handlePresetTagClick(day.dateStr, myStatus, preset)}
+                  className="text-[10px] font-medium px-2 py-0.5 rounded-lg bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-amber-100 dark:hover:bg-amber-950/80 hover:text-amber-800 dark:hover:text-amber-300 transition"
+                >
+                  + {preset}
+                </button>
+              ))}
+            </div>
+
+            {/* Custom Input */}
+            <div className="flex items-center gap-1.5 pt-0.5">
+              <input
+                type="text"
+                value={commentInput}
+                autoFocus
+                onChange={(e) => setCommentInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    handleSaveComment(day.dateStr, myStatus);
+                  }
+                }}
+                placeholder="Optionaler Grund (z.B. Geburtstag, ab 18h)..."
+                className="flex-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+              />
+              <button
+                type="button"
+                onClick={() => handleSaveComment(day.dateStr, myStatus)}
+                className="p-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white transition shadow-sm"
+                title="Kommentar speichern"
+              >
+                <Send className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   };
