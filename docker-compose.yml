@@ -18,11 +18,11 @@ services:
       start_period: 5s
 
   # WendCal Web Application (Frontend + Backend API)
-  app:
+  web:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: wendcal-app
+    container_name: wendcal-web
     restart: unless-stopped
     depends_on:
       db:

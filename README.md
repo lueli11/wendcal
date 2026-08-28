@@ -59,7 +59,7 @@ Dokploy unterstützt Docker Compose Stacks nativ. Da die Datenbank (`db`) und di
 4. **Domain & Routing in Dokploy einrichten**:
    - Gehe im Compose Service auf den Tab **Domains**.
    - Klicke auf **Generate Domain** oder trage deine eigene Subdomain ein (z.B. `kalender.deinedomain.de`).
-   - Wähle als Ziel-Service: `app`
+   - Wähle als Ziel-Service: `web`
    - Ziel-Port: `3000`
    - Aktiviere **HTTPS / SSL (Let's Encrypt)** mit einem Klick.
 
