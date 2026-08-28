@@ -15,7 +15,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT || (process.env.NODE_ENV === 'production' ? 3000 : 3001);
+const PORT = process.env.PORT || (process.env.NODE_ENV === 'production' ? 3060 : 3001);
 
 app.use(cors());
 app.use(express.json());
@@ -69,7 +69,7 @@ async function start() {
   try {
     await initDb();
     app.listen(PORT, () => {
-      console.log(`?? WendCal Server listening on http://localhost:${PORT}`);
+      console.log(`🚀 WendCal Server listening on http://localhost:${PORT}`);
     });
   } catch (err) {
     console.error('Failed to start server:', err);

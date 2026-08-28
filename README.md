@@ -60,7 +60,7 @@ Dokploy unterstützt Docker Compose Stacks nativ. Da die Datenbank (`db`) und di
    - Gehe im Compose Service auf den Tab **Domains**.
    - Klicke auf **Generate Domain** oder trage deine eigene Subdomain ein (z.B. `kalender.deinedomain.de`).
    - Wähle als Ziel-Service: `web`
-   - Ziel-Port: `3000`
+   - Ziel-Port: `3060`
    - Aktiviere **HTTPS / SSL (Let's Encrypt)** mit einem Klick.
 
 5. **Deployen**:
@@ -82,7 +82,7 @@ cd wendcal
 docker compose up -d --build
 
 # 3. Im Browser aufrufen
-# http://localhost:3000
+# http://localhost:3060
 ```
 
 Container stoppen:

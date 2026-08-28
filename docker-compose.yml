@@ -29,10 +29,10 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      PORT: 3000
+      PORT: ${PORT:-3060}
       DATABASE_URL: postgresql://${POSTGRES_USER:-wendcal}:${POSTGRES_PASSWORD:-wendcal_secret_password}@db:5432/${POSTGRES_DB:-wendcal}
     ports:
-      - "${PORT:-3000}:3000"
+      - "${PORT:-3060}:${PORT:-3060}"
 
 volumes:
   wendcal_db_data:
