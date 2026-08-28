@@ -3,53 +3,72 @@ import type { Availability, AvailabilityStatus, Profile } from '../types';
 
 export function useWendcal() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [activeProfileId, setActiveProfileId] = useState<number | null>(null);
+  const [myProfileId, setMyProfileId] = useState<number | null>(() => {
+    const saved = localStorage.getItem('wendcal_my_user_id');
+    return saved ? Number(saved) : null;
+  });
   const [availabilities, setAvailabilities] = useState<Availability[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Active profile object
-  const activeProfile = useMemo(() => {
-    return profiles.find((p) => p.id === activeProfileId) || profiles[0] || null;
-  }, [profiles, activeProfileId]);
+  // Active / My Profile object
+  const myProfile = useMemo(() => {
+    return profiles.find((p) => p.id === myProfileId) || profiles[0] || null;
+  }, [profiles, myProfileId]);
 
-  // Fast map lookup: dateStr -> Availability
-  const availMap = useMemo(() => {
+  // Other / Partner Profile object (for 2-person mode)
+  const otherProfile = useMemo(() => {
+    return profiles.find((p) => p.id !== myProfile?.id) || null;
+  }, [profiles, myProfile]);
+
+  // Fast map lookup: "profileId:dateStr" -> Availability, and "dateStr" -> My Availability
+  const allAvailabilitiesMap = useMemo(() => {
     const map = new Map<string, Availability>();
     for (const a of availabilities) {
-      if (!activeProfileId || a.profile_id === activeProfileId) {
+      map.set(`${a.profile_id}:${a.date}`, a);
+      if (myProfile && a.profile_id === myProfile.id) {
         map.set(a.date, a);
       }
     }
     return map;
-  }, [availabilities, activeProfileId]);
+  }, [availabilities, myProfile]);
 
-  // Load profiles
+  // Switch active user & save to localStorage
+  const switchUser = useCallback((id: number) => {
+    setMyProfileId(id);
+    localStorage.setItem('wendcal_my_user_id', String(id));
+  }, []);
+
+  // Load all profiles
   const fetchProfiles = useCallback(async () => {
     try {
       const res = await fetch('/api/profiles');
       if (!res.ok) throw new Error('Fehler beim Laden der Profile');
       const data: Profile[] = await res.json();
       setProfiles(data);
-      if (data.length > 0 && !activeProfileId) {
-        const defaultProfile = data.find((p) => p.is_default) || data[0];
-        setActiveProfileId(defaultProfile.id);
+
+      if (data.length > 0) {
+        const savedId = localStorage.getItem('wendcal_my_user_id');
+        const validSaved = data.find((p) => p.id === Number(savedId));
+        if (validSaved) {
+          setMyProfileId(validSaved.id);
+        } else {
+          setMyProfileId(data[0].id);
+          localStorage.setItem('wendcal_my_user_id', String(data[0].id));
+        }
       }
     } catch (err: any) {
       console.error(err);
       setError(err.message);
     }
-  }, [activeProfileId]);
+  }, []);
 
-  // Load availabilities
+  // Load all availabilities for both users
   const fetchAvailabilities = useCallback(async () => {
     try {
       setLoading(true);
-      const url = activeProfileId
-        ? `/api/availabilities?profileId=${activeProfileId}`
-        : '/api/availabilities';
-      const res = await fetch(url);
+      const res = await fetch('/api/availabilities');
       if (!res.ok) throw new Error('Fehler beim Laden der Verfügbarkeiten');
       const data: Availability[] = await res.json();
       setAvailabilities(data);
@@ -59,31 +78,26 @@ export function useWendcal() {
     } finally {
       setLoading(false);
     }
-  }, [activeProfileId]);
+  }, []);
 
   // Initial load
   useEffect(() => {
     fetchProfiles();
-  }, [fetchProfiles]);
+    fetchAvailabilities();
+  }, [fetchProfiles, fetchAvailabilities]);
 
-  useEffect(() => {
-    if (activeProfileId) {
-      fetchAvailabilities();
-    }
-  }, [activeProfileId, fetchAvailabilities]);
-
-  // Set single date status (with optimistic update)
+  // Set status for active user
   const setStatus = async (dateStr: string, status: AvailabilityStatus, note?: string) => {
-    if (!activeProfile) return;
-    const currentNote = note !== undefined ? note : (availMap.get(dateStr)?.note || '');
+    if (!myProfile) return;
+    const currentNote = note !== undefined ? note : (allAvailabilitiesMap.get(`${myProfile.id}:${dateStr}`)?.note || '');
 
     // Optimistic UI update
     setAvailabilities((prev) => {
-      const filtered = prev.filter((a) => !(a.profile_id === activeProfile.id && a.date === dateStr));
+      const filtered = prev.filter((a) => !(a.profile_id === myProfile.id && a.date === dateStr));
       return [
         ...filtered,
         {
-          profile_id: activeProfile.id,
+          profile_id: myProfile.id,
           date: dateStr,
           status,
           note: currentNote,
@@ -97,7 +111,7 @@ export function useWendcal() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          profileId: activeProfile.id,
+          profileId: myProfile.id,
           date: dateStr,
           status,
           note: currentNote,
@@ -105,9 +119,8 @@ export function useWendcal() {
       });
       if (!res.ok) throw new Error('Speichern fehlgeschlagen');
       const saved: Availability = await res.json();
-      // Replace with server response
       setAvailabilities((prev) => {
-        const filtered = prev.filter((a) => !(a.profile_id === activeProfile.id && a.date === dateStr));
+        const filtered = prev.filter((a) => !(a.profile_id === myProfile.id && a.date === dateStr));
         return [...filtered, saved];
       });
     } catch (err: any) {
@@ -118,30 +131,30 @@ export function useWendcal() {
     }
   };
 
-  // Batch update for entire weekend
+  // Batch update for entire weekend for active user
   const setWeekendStatus = async (
     satDateStr: string,
     sunDateStr: string,
     status: AvailabilityStatus
   ) => {
-    if (!activeProfile) return;
+    if (!myProfile) return;
 
-    const satNote = availMap.get(satDateStr)?.note || '';
-    const sunNote = availMap.get(sunDateStr)?.note || '';
+    const satNote = allAvailabilitiesMap.get(`${myProfile.id}:${satDateStr}`)?.note || '';
+    const sunNote = allAvailabilitiesMap.get(`${myProfile.id}:${sunDateStr}`)?.note || '';
 
     // Optimistic update
     setAvailabilities((prev) => {
       const filtered = prev.filter(
         (a) =>
           !(
-            a.profile_id === activeProfile.id &&
+            a.profile_id === myProfile.id &&
             (a.date === satDateStr || a.date === sunDateStr)
           )
       );
       return [
         ...filtered,
-        { profile_id: activeProfile.id, date: satDateStr, status, note: satNote },
-        { profile_id: activeProfile.id, date: sunDateStr, status, note: sunNote },
+        { profile_id: myProfile.id, date: satDateStr, status, note: satNote },
+        { profile_id: myProfile.id, date: sunDateStr, status, note: sunNote },
       ];
     });
 
@@ -151,7 +164,7 @@ export function useWendcal() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          profileId: activeProfile.id,
+          profileId: myProfile.id,
           entries: [
             { date: satDateStr, status, note: satNote },
             { date: sunDateStr, status, note: sunNote },
@@ -164,7 +177,7 @@ export function useWendcal() {
         const filtered = prev.filter(
           (a) =>
             !(
-              a.profile_id === activeProfile.id &&
+              a.profile_id === myProfile.id &&
               (a.date === satDateStr || a.date === sunDateStr)
             )
         );
@@ -178,37 +191,17 @@ export function useWendcal() {
     }
   };
 
-  // Add profile
-  const addProfile = async (name: string, color: string = 'emerald') => {
+  // Update profile name or color
+  const renameProfile = async (id: number, name: string, color: string) => {
     try {
-      const res = await fetch('/api/profiles', {
-        method: 'POST',
+      const res = await fetch(`/api/profiles/${id}`, {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, color }),
       });
-      if (!res.ok) throw new Error('Profil konnte nicht erstellt werden');
-      const created: Profile = await res.json();
-      setProfiles((prev) => [...prev, created]);
-      setActiveProfileId(created.id);
-      return created;
-    } catch (err: any) {
-      console.error(err);
-      throw err;
-    }
-  };
-
-  // Delete profile
-  const removeProfile = async (id: number) => {
-    try {
-      const res = await fetch(`/api/profiles/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Profil konnte nicht gelöscht werden');
-      setProfiles((prev) => prev.filter((p) => p.id !== id));
-      if (activeProfileId === id) {
-        const remaining = profiles.filter((p) => p.id !== id);
-        if (remaining.length > 0) {
-          setActiveProfileId(remaining[0].id);
-        }
-      }
+      if (!res.ok) throw new Error('Profil konnte nicht umbenannt werden');
+      const updated: Profile = await res.json();
+      setProfiles((prev) => prev.map((p) => (p.id === id ? updated : p)));
     } catch (err: any) {
       console.error(err);
       throw err;
@@ -217,18 +210,18 @@ export function useWendcal() {
 
   return {
     profiles,
-    activeProfile,
-    activeProfileId,
-    setActiveProfileId,
+    myProfile,
+    otherProfile,
+    myProfileId,
+    switchUser,
     availabilities,
-    availMap,
+    allAvailabilitiesMap,
     loading,
     saving,
     error,
     setStatus,
     setWeekendStatus,
-    addProfile,
-    removeProfile,
+    renameProfile,
     refetch: fetchAvailabilities,
   };
 }

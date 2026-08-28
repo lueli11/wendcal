@@ -16,24 +16,24 @@ interface ShareModalProps {
   isOpen: boolean;
   onClose: () => void;
   weekends: Weekend[];
-  activeProfile: Profile | null;
+  profiles: Profile[];
+  myProfile: Profile | null;
 }
 
 export const ShareModal: React.FC<ShareModalProps> = ({
   isOpen,
   onClose,
   weekends,
-  activeProfile,
+  profiles,
+  myProfile,
 }) => {
   const [copiedText, setCopiedText] = useState(false);
   const [copiedIcalUrl, setCopiedIcalUrl] = useState(false);
 
   if (!isOpen) return null;
 
-  const profileName = activeProfile?.name || 'Ich';
-  const whatsappSummary = generateWhatsAppSummary(weekends, profileName);
-  
-  const icalUrl = `${window.location.origin}/api/ical?profileId=${activeProfile?.id || 1}`;
+  const whatsappSummary = generateWhatsAppSummary(weekends, profiles);
+  const icalUrl = `${window.location.origin}/api/ical?profileId=${myProfile?.id || 1}`;
 
   const handleCopyText = async () => {
     try {
@@ -75,10 +75,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-lg text-zinc-900 dark:text-zinc-100">
-                Wochenenden teilen & synchronisieren
+                Wochenenden teilen & exportieren
               </h3>
               <p className="text-xs text-zinc-500">
-                Profil: {profileName}
+                Gemeinsamer Abgleich für {profiles.map((p) => p.name).join(' & ')}
               </p>
             </div>
           </div>
@@ -105,7 +105,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center gap-1 transition"
                 >
                   <ExternalLink className="w-3 h-3" />
-                  Direkt in WhatsApp
+                  WhatsApp
                 </button>
                 <button
                   onClick={handleCopyText}
@@ -129,7 +129,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               Kalender Synchronisation (Apple / Google / Outlook)
             </label>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Abonniere deinen Kalender oder lade die <code>.ics</code> Datei herunter, um freie Tage in deinem Smartphone-Kalender anzuzeigen.
+              Abonniere deinen Kalender oder lade die <code>.ics</code> Datei herunter:
             </p>
 
             <div className="flex items-center gap-2">
@@ -151,7 +151,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 className="px-3.5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold text-xs flex items-center gap-1.5 hover:opacity-90 transition shadow-sm"
               >
                 <Download className="w-4 h-4" />
-                .ics Download
+                Download
               </button>
             </div>
           </div>

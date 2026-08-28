@@ -7,6 +7,7 @@ import {
   HelpCircle,
   X,
   RotateCcw,
+  Users,
 } from 'lucide-react';
 import {
   format,
@@ -25,27 +26,34 @@ import {
   isBefore,
 } from 'date-fns';
 import { de } from 'date-fns/locale';
-import type { Availability, AvailabilityStatus, WeekendDay } from '../types';
-import { formatDateStr, getStatusDetails } from '../utils/calendar';
+import type { Availability, AvailabilityStatus, Profile, WeekendDay } from '../types';
+import { computeDayMatchStatus, formatDateStr, getStatusDetails } from '../utils/calendar';
 
 interface MonthCalendarViewProps {
-  availMap: Map<string, Availability>;
+  allAvailabilitiesMap: Map<string, Availability>;
+  myProfile: Profile | null;
+  otherProfile: Profile | null;
   onSetStatus: (dateStr: string, status: AvailabilityStatus) => void;
   onOpenNoteModal: (day: WeekendDay) => void;
 }
 
 export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
-  availMap,
+  allAvailabilitiesMap,
+  myProfile,
+  otherProfile,
   onSetStatus,
   onOpenNoteModal,
 }) => {
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
   const [selectedDay, setSelectedDay] = useState<WeekendDay | null>(null);
 
+  const myName = myProfile?.name || 'Ich';
+  const otherName = otherProfile?.name || 'Partner/in';
+
   const days = useMemo(() => {
     const monthStart = startOfMonth(currentMonth);
     const monthEnd = endOfMonth(monthStart);
-    const startDate = startOfWeek(monthStart, { weekStartsOn: 1 }); // Monday start
+    const startDate = startOfWeek(monthStart, { weekStartsOn: 1 });
     const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
 
     const allDays = eachDayOfInterval({ start: startDate, end: endDate });
@@ -58,6 +66,18 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
       const isWeekend = isSat || isSun;
       const isCurrentMonth = isSameMonth(date, currentMonth);
 
+      const myKey = myProfile ? `${myProfile.id}:${dateStr}` : `1:${dateStr}`;
+      const otherKey = otherProfile ? `${otherProfile.id}:${dateStr}` : `2:${dateStr}`;
+
+      const myAvailability = allAvailabilitiesMap.get(myKey);
+      const otherAvailability = allAvailabilitiesMap.get(otherKey);
+
+      const allAvails: { [key: number]: Availability } = {};
+      if (myProfile && myAvailability) allAvails[myProfile.id] = myAvailability;
+      if (otherProfile && otherAvailability) allAvails[otherProfile.id] = otherAvailability;
+
+      const matchStatus = computeDayMatchStatus(myAvailability, otherAvailability);
+
       const dayObj: WeekendDay = {
         date,
         dateStr,
@@ -67,7 +87,10 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
         monthName: format(date, 'MMM', { locale: de }),
         isPast: isBefore(startOfDay(date), today),
         isToday: isSameDay(date, today),
-        availability: availMap.get(dateStr),
+        myAvailability,
+        otherAvailability,
+        allAvailabilities: allAvails,
+        matchStatus,
       };
 
       return {
@@ -79,7 +102,7 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
         isToday: isSameDay(date, today),
       };
     });
-  }, [currentMonth, availMap]);
+  }, [currentMonth, allAvailabilitiesMap, myProfile, otherProfile]);
 
   const weekDayHeaders = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -116,7 +139,7 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
       </div>
 
       {/* Calendar Grid */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 sm:p-5 shadow-sm">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-3 sm:p-5 shadow-sm">
         {/* Header Row */}
         <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
           {weekDayHeaders.map((header, idx) => (
@@ -133,7 +156,6 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
         <div className="grid grid-cols-7 gap-1 sm:gap-2">
           {days.map(({ date, dateStr, dayObj, isWeekend, isCurrentMonth, isToday }) => {
             if (!isWeekend) {
-              // Weekday (Mo-Fr) - minimalist
               return (
                 <div
                   key={dateStr}
@@ -148,54 +170,63 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
               );
             }
 
-            // Weekend day (Sa or So) - interactive
-            const status = dayObj.availability?.status || 'none';
-            const statusInfo = getStatusDetails(status);
-            const note = dayObj.availability?.note;
+            const myStatus = dayObj.myAvailability?.status || 'none';
+            const otherStatus = dayObj.otherAvailability?.status || 'none';
+            const myStatusInfo = getStatusDetails(myStatus);
+            const otherStatusInfo = getStatusDetails(otherStatus);
+            const isMatch = dayObj.matchStatus === 'both_available';
 
             return (
               <button
                 key={dateStr}
                 onClick={() => setSelectedDay(dayObj)}
-                className={`min-h-[64px] sm:min-h-[82px] p-1.5 sm:p-2 rounded-xl border text-left flex flex-col justify-between transition-all relative ${
+                className={`min-h-[64px] sm:min-h-[82px] p-1.5 sm:p-2 rounded-2xl border text-left flex flex-col justify-between transition-all relative ${
                   isCurrentMonth ? '' : 'opacity-40'
                 } ${
-                  status !== 'none'
-                    ? `${statusInfo.bg} ${statusInfo.border} shadow-sm`
-                    : 'bg-zinc-50 dark:bg-zinc-800/50 border-zinc-200 dark:border-zinc-700/60 hover:border-emerald-500/50'
+                  isMatch
+                    ? 'bg-emerald-500/20 border-emerald-500/60 shadow-sm ring-1 ring-emerald-500/30'
+                    : myStatus !== 'none' || otherStatus !== 'none'
+                    ? 'bg-zinc-50 dark:bg-zinc-800/70 border-zinc-300 dark:border-zinc-700'
+                    : 'bg-zinc-50/50 dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50'
                 } ${isToday ? 'ring-2 ring-emerald-500' : ''}`}
               >
                 <div className="flex items-center justify-between w-full">
                   <span className="text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-200">
                     {date.getDate()}
                   </span>
-                  {status !== 'none' && (
-                    <span className="text-xs sm:text-sm">{statusInfo.emoji}</span>
-                  )}
+                  {isMatch ? (
+                    <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950 px-1 rounded">
+                      🎉 Match
+                    </span>
+                  ) : null}
                 </div>
 
-                {note ? (
-                  <div className="flex items-center gap-1 text-[10px] sm:text-xs text-amber-700 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/60 px-1 py-0.5 rounded truncate max-w-full">
-                    <StickyNote className="w-2.5 h-2.5 flex-shrink-0" />
-                    <span className="truncate">{note}</span>
+                {/* 2-Person Visual Indicators */}
+                <div className="flex items-center justify-between w-full pt-1">
+                  {/* My indicator */}
+                  <div className="flex items-center gap-1">
+                    <span className={`w-2 h-2 rounded-full ${myStatusInfo.dot}`} title={`${myName}: ${myStatusInfo.label}`} />
+                    <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">{myName.slice(0, 1)}</span>
                   </div>
-                ) : (
-                  <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500">
-                    {status === 'none' ? 'Offen' : statusInfo.shortLabel}
-                  </span>
-                )}
+
+                  {/* Partner indicator */}
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">{otherName.slice(0, 1)}</span>
+                    <span className={`w-2 h-2 rounded-full ${otherStatusInfo.dot}`} title={`${otherName}: ${otherStatusInfo.label}`} />
+                  </div>
+                </div>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Selected Day Quick Action Drawer / Panel */}
+      {/* Selected Day Quick Action Drawer */}
       {selectedDay && (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-lg animate-in fade-in duration-150">
-          <div className="flex items-center justify-between mb-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex items-center justify-between mb-3">
             <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                 {selectedDay.dayName}
               </span>
               <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100">
@@ -204,11 +235,26 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
             </div>
             <button
               onClick={() => setSelectedDay(null)}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+              className="p-1.5 rounded-xl text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
+
+          {/* Partner Status Box */}
+          <div className="mb-4 p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
+            <span className="font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-zinc-400" />
+              {otherName}:
+            </span>
+            <span className={`font-bold px-2 py-0.5 rounded-md ${getStatusDetails(selectedDay.otherAvailability?.status).badgeBg}`}>
+              {getStatusDetails(selectedDay.otherAvailability?.status).emoji} {getStatusDetails(selectedDay.otherAvailability?.status).label}
+            </span>
+          </div>
+
+          <label className="block text-xs font-bold text-zinc-800 dark:text-zinc-200 mb-2">
+            Status für {myName} setzen:
+          </label>
 
           <div className="grid grid-cols-3 gap-2 mb-3">
             <button
@@ -252,9 +298,9 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
               className="text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 font-medium"
             >
               <StickyNote className="w-3.5 h-3.5" />
-              {selectedDay.availability?.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen'}
+              {selectedDay.myAvailability?.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen'}
             </button>
-            {selectedDay.availability?.status && selectedDay.availability.status !== 'none' && (
+            {selectedDay.myAvailability?.status && selectedDay.myAvailability.status !== 'none' && (
               <button
                 onClick={() => {
                   onSetStatus(selectedDay.dateStr, 'none');

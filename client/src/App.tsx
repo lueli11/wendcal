@@ -37,33 +37,36 @@ export const App: React.FC = () => {
 
   const {
     profiles,
-    activeProfile,
-    setActiveProfileId,
-    availMap,
+    myProfile,
+    otherProfile,
+    switchUser,
+    allAvailabilitiesMap,
     loading,
     setStatus,
     setWeekendStatus,
-    addProfile,
-    removeProfile,
+    renameProfile,
   } = useWendcal();
 
-  // Compute overall stats
+  // Compute overall match stats
   const allUpcoming = useMemo(() => {
-    return getUpcomingWeekends(6, availMap);
-  }, [availMap]);
+    return getUpcomingWeekends(
+      6,
+      allAvailabilitiesMap,
+      myProfile?.id || null,
+      otherProfile?.id || null
+    );
+  }, [allAvailabilitiesMap, myProfile, otherProfile]);
 
-  const stats = useMemo(() => {
+  const matchStats = useMemo(() => {
     const futureWeekends = allUpcoming.filter((w) => !w.sunday.isPast);
-    let totalAvailableWeekends = 0;
+    let bothFreeWeekends = 0;
     for (const w of futureWeekends) {
-      const sat = w.saturday.availability?.status;
-      const sun = w.sunday.availability?.status;
-      if (sat === 'available' || sun === 'available') {
-        totalAvailableWeekends++;
+      if (w.weekendMatchStatus === 'both_available') {
+        bothFreeWeekends++;
       }
     }
     return {
-      totalAvailableWeekends,
+      bothFreeWeekends,
       totalFutureWeekends: futureWeekends.length,
     };
   }, [allUpcoming]);
@@ -75,18 +78,18 @@ export const App: React.FC = () => {
         viewMode={viewMode}
         setViewMode={setViewMode}
         profiles={profiles}
-        activeProfile={activeProfile}
-        onSelectProfile={setActiveProfileId}
+        myProfile={myProfile}
+        onSwitchUser={switchUser}
         onOpenProfileModal={() => setIsProfileModalOpen(true)}
         onOpenShareModal={() => setIsShareModalOpen(true)}
         darkMode={darkMode}
         setDarkMode={setDarkMode}
-        stats={stats}
+        matchStats={matchStats}
       />
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6">
-        {loading && availMap.size === 0 ? (
+        {loading && allAvailabilitiesMap.size === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-3 text-zinc-400">
             <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
             <p className="text-sm font-medium">Kalender wird geladen...</p>
@@ -95,7 +98,9 @@ export const App: React.FC = () => {
           <>
             {viewMode === 'feed' && (
               <WeekendFeedView
-                availMap={availMap}
+                allAvailabilitiesMap={allAvailabilitiesMap}
+                myProfile={myProfile}
+                otherProfile={otherProfile}
                 onSetStatus={setStatus}
                 onSetWeekendStatus={setWeekendStatus}
                 onOpenNoteModal={setSelectedNoteDay}
@@ -104,7 +109,9 @@ export const App: React.FC = () => {
 
             {viewMode === 'calendar' && (
               <MonthCalendarView
-                availMap={availMap}
+                allAvailabilitiesMap={allAvailabilitiesMap}
+                myProfile={myProfile}
+                otherProfile={otherProfile}
                 onSetStatus={setStatus}
                 onOpenNoteModal={setSelectedNoteDay}
               />
@@ -112,7 +119,9 @@ export const App: React.FC = () => {
 
             {viewMode === 'year' && (
               <YearView
-                availMap={availMap}
+                allAvailabilitiesMap={allAvailabilitiesMap}
+                myProfile={myProfile}
+                otherProfile={otherProfile}
                 onSelectMonth={() => setViewMode('calendar')}
               />
             )}
@@ -132,14 +141,15 @@ export const App: React.FC = () => {
         isOpen={isShareModalOpen}
         onClose={() => setIsShareModalOpen(false)}
         weekends={allUpcoming}
-        activeProfile={activeProfile}
+        profiles={profiles}
+        myProfile={myProfile}
       />
 
       <NoteModal
         day={selectedNoteDay}
         onClose={() => setSelectedNoteDay(null)}
         onSaveNote={(dateStr, note) => {
-          const currentStatus = availMap.get(dateStr)?.status || 'none';
+          const currentStatus = allAvailabilitiesMap.get(dateStr)?.status || 'none';
           setStatus(dateStr, currentStatus === 'none' ? 'available' : currentStatus, note);
         }}
       />
@@ -148,10 +158,7 @@ export const App: React.FC = () => {
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
         profiles={profiles}
-        activeProfile={activeProfile}
-        onSelectProfile={setActiveProfileId}
-        onAddProfile={addProfile}
-        onRemoveProfile={removeProfile}
+        onRenameProfile={renameProfile}
       />
     </div>
   );

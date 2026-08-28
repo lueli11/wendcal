@@ -12,16 +12,20 @@ import {
   isSunday,
 } from 'date-fns';
 import { de } from 'date-fns/locale';
-import type { Availability } from '../types';
-import { formatDateStr } from '../utils/calendar';
+import type { Availability, Profile } from '../types';
+import { computeDayMatchStatus, formatDateStr } from '../utils/calendar';
 
 interface YearViewProps {
-  availMap: Map<string, Availability>;
+  allAvailabilitiesMap: Map<string, Availability>;
+  myProfile: Profile | null;
+  otherProfile: Profile | null;
   onSelectMonth: (date: Date) => void;
 }
 
 export const YearView: React.FC<YearViewProps> = ({
-  availMap,
+  allAvailabilitiesMap,
+  myProfile,
+  otherProfile,
   onSelectMonth,
 }) => {
   const [year, setYear] = useState<number>(new Date().getFullYear());
@@ -63,11 +67,11 @@ export const YearView: React.FC<YearViewProps> = ({
       <div className="flex items-center justify-center gap-4 text-xs text-zinc-500 flex-wrap">
         <div className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-          <span>Frei / Zeit</span>
+          <span>Beide frei (Match 🎉)</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-          <span>Vielleicht</span>
+          <span>Teilweise</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
@@ -88,10 +92,16 @@ export const YearView: React.FC<YearViewProps> = ({
           });
           const weekendDays = days.filter((d) => isSaturday(d) || isSunday(d));
 
-          let monthAvailable = 0;
+          let matchCount = 0;
           for (const d of weekendDays) {
-            const avail = availMap.get(formatDateStr(d));
-            if (avail?.status === 'available') monthAvailable++;
+            const dateStr = formatDateStr(d);
+            const myKey = myProfile ? `${myProfile.id}:${dateStr}` : `1:${dateStr}`;
+            const otherKey = otherProfile ? `${otherProfile.id}:${dateStr}` : `2:${dateStr}`;
+            const myAvail = allAvailabilitiesMap.get(myKey);
+            const otherAvail = allAvailabilitiesMap.get(otherKey);
+            if (myAvail?.status === 'available' && otherAvail?.status === 'available') {
+              matchCount++;
+            }
           }
 
           return (
@@ -104,9 +114,9 @@ export const YearView: React.FC<YearViewProps> = ({
                 <h3 className="font-bold text-sm text-zinc-900 dark:text-zinc-100 capitalize">
                   {format(monthDate, 'MMMM', { locale: de })}
                 </h3>
-                {monthAvailable > 0 && (
+                {matchCount > 0 && (
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                    {monthAvailable} frei
+                    {matchCount} Matches
                   </span>
                 )}
               </div>
@@ -116,13 +126,17 @@ export const YearView: React.FC<YearViewProps> = ({
                 {weekendDays.map((d) => {
                   const dateStr = formatDateStr(d);
                   const isSat = isSaturday(d);
-                  const avail = availMap.get(dateStr);
-                  const status = avail?.status || 'none';
+                  const myKey = myProfile ? `${myProfile.id}:${dateStr}` : `1:${dateStr}`;
+                  const otherKey = otherProfile ? `${otherProfile.id}:${dateStr}` : `2:${dateStr}`;
+                  const myAvail = allAvailabilitiesMap.get(myKey);
+                  const otherAvail = allAvailabilitiesMap.get(otherKey);
+                  const match = computeDayMatchStatus(myAvail, otherAvail);
 
                   let dotColor = 'bg-zinc-200 dark:bg-zinc-800';
-                  if (status === 'available') dotColor = 'bg-emerald-500 shadow-sm shadow-emerald-500/50';
-                  if (status === 'maybe') dotColor = 'bg-amber-500';
-                  if (status === 'busy') dotColor = 'bg-rose-500';
+                  if (match === 'both_available') dotColor = 'bg-emerald-500 shadow-sm shadow-emerald-500/50';
+                  else if (match === 'partial_match') dotColor = 'bg-amber-500';
+                  else if (match === 'both_busy') dotColor = 'bg-rose-500';
+                  else if (myAvail?.status === 'available') dotColor = 'bg-emerald-400/60';
 
                   return (
                     <div
@@ -134,14 +148,7 @@ export const YearView: React.FC<YearViewProps> = ({
                       <span className="text-zinc-500 dark:text-zinc-400 font-mono text-[11px]">
                         {isSat ? 'Sa' : 'So'} {d.getDate()}.
                       </span>
-                      <div className="flex items-center gap-1.5">
-                        {avail?.note && (
-                          <span className="text-[10px] text-amber-500 max-w-[60px] truncate">
-                            {avail.note}
-                          </span>
-                        )}
-                        <span className={`w-2 h-2 rounded-full ${dotColor}`}></span>
-                      </div>
+                      <span className={`w-2 h-2 rounded-full ${dotColor}`}></span>
                     </div>
                   );
                 })}

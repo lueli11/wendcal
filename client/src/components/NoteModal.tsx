@@ -35,7 +35,7 @@ export const NoteModal: React.FC<NoteModalProps> = ({
 
   useEffect(() => {
     if (day) {
-      setNote(day.availability?.note || '');
+      setNote(day.myAvailability?.note || '');
     }
   }, [day]);
 
@@ -124,7 +124,7 @@ export const NoteModal: React.FC<NoteModalProps> = ({
 
         {/* Footer Actions */}
         <div className="flex items-center justify-between p-4 bg-zinc-50 dark:bg-zinc-950/50 border-t border-zinc-100 dark:border-zinc-800">
-          {day.availability?.note ? (
+          {day.myAvailability?.note ? (
             <button
               onClick={handleClear}
               className="flex items-center gap-1 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition"

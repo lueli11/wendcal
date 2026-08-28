@@ -1,5 +1,7 @@
 export type AvailabilityStatus = 'available' | 'maybe' | 'busy' | 'none';
 
+export type DuoMatchStatus = 'both_available' | 'partial_match' | 'one_available' | 'both_busy' | 'pending';
+
 export interface Profile {
   id: number;
   name: string;
@@ -26,7 +28,10 @@ export interface WeekendDay {
   monthName: string;
   isPast: boolean;
   isToday: boolean;
-  availability?: Availability;
+  myAvailability?: Availability;
+  otherAvailability?: Availability;
+  allAvailabilities: { [profileId: number]: Availability };
+  matchStatus: DuoMatchStatus;
 }
 
 export interface Weekend {
@@ -37,4 +42,5 @@ export interface Weekend {
   relativeLabel?: string; // e.g. "Dieses Wochenende", "Nächstes Wochenende"
   monthName: string;
   year: number;
+  weekendMatchStatus: DuoMatchStatus;
 }

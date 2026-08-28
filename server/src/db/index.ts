@@ -36,9 +36,12 @@ interface LocalDataStore {
 const fallbackFilePath = path.join(process.cwd(), 'local-data.json');
 
 let localStore: LocalDataStore = {
-  profiles: [{ id: 1, name: 'Mein Kalender', color: 'emerald', is_default: true }],
+  profiles: [
+    { id: 1, name: 'Person 1', color: 'emerald', is_default: true },
+    { id: 2, name: 'Person 2', color: 'indigo', is_default: false },
+  ],
   availabilities: [],
-  nextProfileId: 2,
+  nextProfileId: 3,
   nextAvailId: 1,
 };
 
@@ -118,13 +121,18 @@ export async function initDb(): Promise<void> {
       );
     `);
 
-    // Ensure at least one default profile
+    // Ensure at least two default profiles for 2-person planning
     const existing = await pool.query('SELECT COUNT(*) FROM profiles');
-    if (parseInt(existing.rows[0].count, 10) === 0) {
+    const count = parseInt(existing.rows[0].count, 10);
+    if (count === 0) {
       await pool.query(
-        "INSERT INTO profiles (name, color, is_default) VALUES ('Mein Kalender', 'emerald', true)"
+        "INSERT INTO profiles (name, color, is_default) VALUES ('Person 1', 'emerald', true), ('Person 2', 'indigo', false)"
       );
-      console.log('[DB] Initialized default profile.');
+      console.log('[DB] Initialized default 2-person profiles.');
+    } else if (count === 1) {
+      await pool.query(
+        "INSERT INTO profiles (name, color, is_default) VALUES ('Person 2', 'indigo', false)"
+      );
     }
   } else {
     console.log('[DB] Running in local JSON storage mode (PostgreSQL not detected).');
@@ -135,7 +143,7 @@ export async function initDb(): Promise<void> {
 // PROFILE OPERATIONS
 export async function getProfiles(): Promise<Profile[]> {
   if (isPostgres && pool) {
-    const res = await pool.query('SELECT * FROM profiles ORDER BY is_default DESC, id ASC');
+    const res = await pool.query('SELECT * FROM profiles ORDER BY id ASC');
     return res.rows;
   }
   return localStore.profiles;
