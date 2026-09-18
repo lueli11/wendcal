@@ -25,6 +25,41 @@ app.use('/api/profiles', profilesRouter);
 app.use('/api/availabilities', availabilitiesRouter);
 app.use('/api/ical', icalRouter);
 
+// sitemap.xml und robots.txt fuer Suchmaschinen.
+// Die Basis-URL kommt aus dem Request, nicht aus einer Konstanten: die App
+// laeuft je nach Umgebung unter einer anderen Domain, und eine fest
+// eingetragene waere in der Sitemap still falsch. SITE_URL uebersteuert.
+function siteOrigin(req: express.Request): string {
+  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/$/, '');
+  const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  return `${proto}://${req.get('host')}`;
+}
+
+app.get('/sitemap.xml', (req, res) => {
+  const origin = siteOrigin(req);
+  const lastmod = new Date().toISOString().slice(0, 10);
+  res.type('application/xml').send(
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      '  <url>',
+      `    <loc>${origin}/</loc>`,
+      `    <lastmod>${lastmod}</lastmod>`,
+      '    <changefreq>monthly</changefreq>',
+      '    <priority>1.0</priority>',
+      '  </url>',
+      '</urlset>',
+      '',
+    ].join('\n'),
+  );
+});
+
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send(
+    ['User-agent: *', 'Allow: /', 'Disallow: /api/', '', `Sitemap: ${siteOrigin(req)}/sitemap.xml`, ''].join('\n'),
+  );
+});
+
 // Health check endpoint for Dokploy / Docker
 app.get('/api/health', (req, res) => {
   res.json({
